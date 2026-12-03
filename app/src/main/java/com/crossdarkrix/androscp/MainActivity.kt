@@ -160,7 +160,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val foot = TextView(this).apply {
-            text = "AndroSCP v0.7.3"
+            text = "AndroSCP v0.7.7"
             textSize = 11f
             setTextColor(Ui.TEXT_SUB)
             setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0)

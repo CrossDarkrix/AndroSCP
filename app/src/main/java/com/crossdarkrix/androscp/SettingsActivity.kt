@@ -3,6 +3,7 @@ package com.crossdarkrix.androscp
 import android.app.Activity
 import android.os.Bundle
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 /** App settings: theme, language and the thumbnail toggle. Opened from the ⓘ button. */
@@ -60,7 +61,6 @@ class SettingsActivity : Activity() {
             setPadding(Ui.dp(this@SettingsActivity, 16), Ui.dp(this@SettingsActivity, 12),
                 Ui.dp(this@SettingsActivity, 16), Ui.dp(this@SettingsActivity, 12))
         }
-        Ui.applyInsets(root)
 
         root.addView(sectionHeader(L.s("theme"), 0))
         val currentTheme = ThemeStore.themeId(this)
@@ -164,11 +164,20 @@ class SettingsActivity : Activity() {
         })
 
         root.addView(TextView(this).apply {
-            text = "AndroSCP v0.7.3"
+            text = "AndroSCP v0.7.7"
             textSize = 11f
             setTextColor(Ui.TEXT_SUB)
             setPadding(0, Ui.dp(this@SettingsActivity, 16), 0, 0)
         })
-        setContentView(root)
+        // The column is taller than short screens, so it lives inside a
+        // ScrollView; window insets land on the scroll container.
+        val scroll = ScrollView(this).apply {
+            background = Ui.windowBackground(this@SettingsActivity)
+            addView(root, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        Ui.applyInsets(scroll)
+        setContentView(scroll)
     }
 }

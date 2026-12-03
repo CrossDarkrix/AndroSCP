@@ -21,8 +21,8 @@ android {
         applicationId = "com.crossdarkrix.androscp"
         minSdk = 29
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.7.3"
+        versionCode = 28
+        versionName = "0.7.7"
     }
 
     buildFeatures {
