@@ -68,19 +68,51 @@ object SessionStore {
                 )
             )
             save(ctx, seed)
+            Diag.log("sessions: seeded ${seed.size}")
             return seed
         }
+        parse(f)?.let {
+            Diag.log("sessions: loaded ${it.size}")
+            return it
+        }
+        // The main file is corrupt (e.g. the process was OOM-killed in
+        // the middle of a write): recover from the backup copy instead
+        // of losing every saved connection.
+        parse(File(ctx.filesDir, "sessions.json.bak"))?.let {
+            Diag.log("sessions: MAIN CORRUPT, recovered ${it.size} from backup")
+            return it
+        }
+        Diag.log("sessions: MAIN AND BACKUP UNREADABLE, starting empty")
+        return mutableListOf()
+    }
+
+    private fun parse(f: File): MutableList<Session>? {
         return try {
             val arr = JSONArray(f.readText())
             MutableList(arr.length()) { Session.fromJson(arr.getJSONObject(it)) }
         } catch (e: Exception) {
-            mutableListOf()
+            null
         }
     }
 
     fun save(ctx: Context, list: List<Session>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        file(ctx).writeText(arr.toString())
+        val text = arr.toString()
+        val dir = ctx.filesDir
+        // Write to a temp file and rename it over the real one, so a
+        // kill mid-write can never leave a truncated sessions.json.
+        val tmp = File(dir, "sessions.json.tmp")
+        tmp.writeText(text)
+        val main = File(dir, "sessions.json")
+        if (!tmp.renameTo(main)) {
+            main.writeText(text)
+            tmp.delete()
+        }
+        try {
+            File(dir, "sessions.json.bak").writeText(text)
+        } catch (e: Exception) {
+        }
+        Diag.log("sessions: saved ${list.size}")
     }
 }

@@ -127,8 +127,44 @@ class SettingsActivity : Activity() {
         }
         root.addView(thumbRow)
 
+        val hiddenOn = ThemeStore.showHidden(this)
+        val hiddenRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.panel(this@SettingsActivity)
+            setPadding(Ui.dp(this@SettingsActivity, 12), Ui.dp(this@SettingsActivity, 10),
+                Ui.dp(this@SettingsActivity, 12), Ui.dp(this@SettingsActivity, 10))
+        }
+        hiddenRow.addView(TextView(this).apply {
+            text = "${L.s("hidden_label")}: " + if (hiddenOn) "ON" else "OFF"
+            textSize = 14.5f
+            setTextColor(Ui.TEXT)
+        })
+        hiddenRow.addView(TextView(this).apply {
+            text = L.s("hidden_desc")
+            textSize = 12f
+            setTextColor(Ui.TEXT_SUB)
+        })
+        hiddenRow.setOnClickListener {
+            ThemeStore.setShowHidden(this, !hiddenOn)
+            recreate()
+        }
+        root.addView(hiddenRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@SettingsActivity, 8)
+        })
+
+        val diagBtn = Ui.toolButton(this, L.s("diag_view")) {
+            startActivity(android.content.Intent(this, DiagActivity::class.java))
+        }
+        root.addView(diagBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = Ui.dp(this@SettingsActivity, 14)
+        })
+
         root.addView(TextView(this).apply {
-            text = "AndroSCP v0.5.2"
+            text = "AndroSCP v0.7.3"
             textSize = 11f
             setTextColor(Ui.TEXT_SUB)
             setPadding(0, Ui.dp(this@SettingsActivity, 16), 0, 0)

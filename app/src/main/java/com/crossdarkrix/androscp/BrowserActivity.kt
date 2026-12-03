@@ -13,6 +13,7 @@ import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
@@ -46,6 +47,8 @@ class BrowserActivity : Activity() {
         var connected = false
         var connecting = false
         var autoReconnUsed = false
+        var rootFallbackUsed = false
+        var listInFlight = false
         var remotePath: String = session.basePath.ifBlank { "/" }
         var remoteEntries: List<REntry> = emptyList()
         val remoteSel = linkedSetOf<String>()
@@ -84,13 +87,26 @@ class BrowserActivity : Activity() {
     private lateinit var remoteFwdBtn: Button
     private lateinit var localBackBtn: Button
     private lateinit var localFwdBtn: Button
-    private lateinit var remoteTreeBtn: Button
-    private lateinit var localTreeBtn: Button
+    private lateinit var remoteTreeBtn: ImageButton
+    private lateinit var localTreeBtn: ImageButton
     private lateinit var statusTv: TextView
     private lateinit var progress: ProgressBar
-    private lateinit var sshBtn: Button
+    private lateinit var sshBtn: ImageButton
 
     private val io = Executors.newSingleThreadExecutor()
+
+    /** Submit background work. Once the activity is being destroyed
+     *  the executor is shut down and execute() throws
+     *  RejectedExecutionException; left uncaught, that exception
+     *  killed the whole process in the field (diagnostics,
+     *  2026-12-03). Drop late tasks silently instead. */
+    private fun ioExec(task: () -> Unit) {
+        try {
+            io.execute { task() }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            Diag.log("io task dropped: executor shut down")
+        }
+    }
     private val dateFmt = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.JAPAN)
     private var seenThemeVersion = 0
     private var seenLangVersion = 0
@@ -164,12 +180,12 @@ class BrowserActivity : Activity() {
         }
         tabRow.addView(tabScroll, LinearLayout.LayoutParams(0,
             LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val addTabBtn = Ui.toolButton(this, "＋") { pickSessionToOpen() }
+        val addTabBtn = Ui.toolButton(this, "＋", L.s("add_connection")) { pickSessionToOpen() }
         tabRow.addView(addTabBtn, LinearLayout.LayoutParams(
             Ui.dp(this, 44), Ui.dp(this, 38)).apply {
             marginStart = Ui.dp(this@BrowserActivity, 6)
         })
-        val infoBtn = Ui.toolButton(this, "ⓘ") {
+        val infoBtn = Ui.toolButton(this, "ⓘ", L.s("settings")) {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         tabRow.addView(infoBtn, LinearLayout.LayoutParams(
@@ -217,22 +233,22 @@ class BrowserActivity : Activity() {
             setPadding(Ui.dp(this@BrowserActivity, 6), Ui.dp(this@BrowserActivity, 6),
                 Ui.dp(this@BrowserActivity, 2), Ui.dp(this@BrowserActivity, 6))
         }
-        fun toolBtn(label: String, fn: () -> Unit): Button {
-            val b = Ui.toolButton(this, label, fn)
+        fun iconBtn(icon: String, tip: String, fn: () -> Unit): ImageButton {
+            val b = Ui.iconButton(this, icon, tip, fn)
             bar.addView(b, LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = Ui.dp(this@BrowserActivity, 4)
             })
             return b
         }
-        toolBtn(L.s("btn_download")) { downloadSelected() }
-        toolBtn(L.s("btn_upload")) { uploadSelected() }
-        toolBtn(L.s("btn_edit")) { openEditor() }
-        toolBtn(L.s("btn_new")) { mkdir() }
-        toolBtn(L.s("btn_rename")) { rename() }
-        toolBtn(L.s("btn_delete")) { deleteSelected() }
-        toolBtn(L.s("btn_refresh")) { refreshRemote(); refreshLocal() }
-        sshBtn = toolBtn("SSH") { openTerminal() }
+        iconBtn("download", L.s("menu_download")) { downloadSelected() }
+        iconBtn("upload", L.s("menu_upload")) { uploadSelected() }
+        iconBtn("edit", L.s("menu_edit")) { openEditor() }
+        iconBtn("new", L.s("tip_new")) { mkdir() }
+        iconBtn("rename", L.s("menu_rename")) { rename() }
+        iconBtn("delete", L.s("menu_delete")) { deleteSelected() }
+        iconBtn("refresh", L.s("tip_refresh")) { refreshRemote(); refreshLocal() }
+        sshBtn = iconBtn("ssh", "SSH") { openTerminal() }
         sshBtn.visibility = View.GONE
         root.addView(bar, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -256,16 +272,16 @@ class BrowserActivity : Activity() {
             setTextColor(if (isRemote) Ui.ACCENT else Color.rgb(120, 190, 255))
             setPadding(0, 0, Ui.dp(this@BrowserActivity, 8), 0)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val treeBtn = Ui.toolButton(this, L.s("tree")) {
+        val treeBtn = Ui.iconButton(this, "tree", L.s("tree")) {
             if (isRemote) setRemoteTreeMode(!tab().remoteTreeMode)
             else setLocalTreeMode(!tab().localTreeMode)
         }
         if (isRemote) remoteTreeBtn = treeBtn else localTreeBtn = treeBtn
         head.addView(treeBtn, LinearLayout.LayoutParams(
-            Ui.dp(this, 58), Ui.dp(this, 38)).apply {
+            Ui.dp(this, 44), Ui.dp(this, 38)).apply {
             marginStart = Ui.dp(this@BrowserActivity, 6)
         })
-        val upBtn = Ui.toolButton(this, "↑") {
+        val upBtn = Ui.toolButton(this, "↑", L.s("up_dir")) {
             val t = tab()
             if (isRemote) {
                 if (t.remotePath != "/") navRemote(parentPath(t.remotePath))
@@ -285,12 +301,12 @@ class BrowserActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, Ui.dp(this@BrowserActivity, 6), 0, 0)
         }
-        val backBtn = Ui.toolButton(this, "◀") {
+        val backBtn = Ui.toolButton(this, "◀", L.s("nav_back")) {
             if (isRemote) navRemoteBack() else navLocalBack()
         }
         navRow.addView(backBtn, LinearLayout.LayoutParams(
             Ui.dp(this, 40), Ui.dp(this, 36)))
-        val fwdBtn = Ui.toolButton(this, "▶") {
+        val fwdBtn = Ui.toolButton(this, "▶", L.s("nav_fwd")) {
             if (isRemote) navRemoteFwd() else navLocalFwd()
         }
         navRow.addView(fwdBtn, LinearLayout.LayoutParams(
@@ -433,12 +449,20 @@ class BrowserActivity : Activity() {
         if (!t.connected && !t.connecting) connect(t)
     }
 
+    /** The tree/list toggle shows the icon of the mode it switches TO. */
+    private fun updateTreeBtn(btn: ImageButton, treeMode: Boolean) {
+        btn.setImageBitmap(Icons.get(this, if (treeMode) "list" else "tree", Ui.TEXT))
+        val tip = if (treeMode) L.s("list") else L.s("tree")
+        btn.tooltipText = tip
+        btn.contentDescription = tip
+    }
+
     /** Point every view at the active tab's state. */
     private fun bindTab() {
         val t = tab()
         renderTabs()
-        remoteTreeBtn.text = if (t.remoteTreeMode) L.s("list") else L.s("tree")
-        localTreeBtn.text = if (t.localTreeMode) L.s("list") else L.s("tree")
+        updateTreeBtn(remoteTreeBtn, t.remoteTreeMode)
+        updateTreeBtn(localTreeBtn, t.localTreeMode)
         remoteList.adapter =
             if (t.remoteTreeMode) RemoteTreeAdapter() else RemoteAdapter()
         localList.adapter =
@@ -454,19 +478,25 @@ class BrowserActivity : Activity() {
 
     private fun pickSessionToOpen() {
         val all = SessionStore.load(this)
-        if (all.isEmpty()) {
-            toast(L.s("no_sessions"))
-            return
-        }
+        val labels = listOf(L.s("new_connection")) + all.map { it.name }
         AlertDialog.Builder(this)
             .setTitle(L.s("open_tab_title"))
-            .setItems(all.map { it.name }.toTypedArray()) { _, which ->
-                val existing = tabs.indexOfFirst { it.sessionIndex == which }
-                if (existing >= 0) {
-                    switchTab(existing)
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == 0) {
+                    val mutable = all.toMutableList()
+                    SessionEditor.show(this, mutable, -1) { newIdx ->
+                        tabs.add(TabState(mutable[newIdx], newIdx))
+                        switchTab(tabs.size - 1)
+                    }
                 } else {
-                    tabs.add(TabState(all[which], which))
-                    switchTab(tabs.size - 1)
+                    val idx = which - 1
+                    val existing = tabs.indexOfFirst { it.sessionIndex == idx }
+                    if (existing >= 0) {
+                        switchTab(existing)
+                    } else {
+                        tabs.add(TabState(all[idx], idx))
+                        switchTab(tabs.size - 1)
+                    }
                 }
             }
             .show()
@@ -478,7 +508,7 @@ class BrowserActivity : Activity() {
             .setTitle(t.session.name)
             .setMessage(L.s("close_tab_msg"))
             .setPositiveButton(L.s("close")) { _, _ ->
-                io.execute {
+                ioExec {
                     try {
                         t.fs?.close()
                     } catch (e: Exception) {
@@ -618,8 +648,9 @@ class BrowserActivity : Activity() {
 
     private fun connect(t: TabState) {
         t.connecting = true
+        Diag.log("connect ${t.session.proto.label} ${t.session.host}:${t.session.port} base=${t.session.basePath}")
         setStatus("${L.s("connecting")} ${t.session.proto.label} ${t.session.host}:${t.session.port}")
-        io.execute {
+        ioExec {
             try {
                 t.fs = createFs(t.session)
                 t.connected = true
@@ -633,38 +664,57 @@ class BrowserActivity : Activity() {
                 }
             } catch (e: Exception) {
                 t.connecting = false
+                Diag.log("connect FAILED: ${e.javaClass.simpleName}: ${e.message}")
                 if (t === tab()) setStatus("${L.s("conn_error")}: ${e.message}")
             }
         }
     }
 
+    /** Entries as shown in the panes: dot-prefixed (hidden) names are
+     *  filtered out unless the user turned them on in settings. */
+    private fun visibleEntries(list: List<REntry>): List<REntry> =
+        if (ThemeStore.showHidden(this)) list
+        else list.filter { !it.name.startsWith(".") }
+
     private fun refreshRemote() {
         val t = tab()
         val f = t.fs
         if (f == null || !t.connected) return
-        io.execute {
+        // One list at a time per tab: while the server is unreachable,
+        // resume events and reconnects otherwise pile up duplicate
+        // lists that all fail together (seen in the diagnostics log).
+        if (t.listInFlight) {
+            Diag.log("list ${t.remotePath} skipped: already in flight")
+            return
+        }
+        t.listInFlight = true
+        ioExec {
             try {
                 val list = f.list(t.remotePath)
+                Diag.log("list ${t.remotePath} -> ${list.size} entries")
                 runOnUiThread {
                     if (t === tab()) {
-                        t.remoteEntries = list
+                        t.remoteEntries = visibleEntries(list)
                         t.autoReconnUsed = false
+                        t.rootFallbackUsed = false
                         updateAddrBars()
                         (remoteList.adapter as BaseAdapter).notifyDataSetChanged()
                         if (t.remoteTreeMode) {
                             expandRemoteToPath(t, t.remotePath, select = false)
                         }
                     } else {
-                        t.remoteEntries = list
+                        t.remoteEntries = visibleEntries(list)
                     }
                 }
             } catch (e: Exception) {
+                Diag.log("list ${t.remotePath} FAILED: ${e.javaClass.simpleName}: ${e.message}")
                 if (t === tab() && t.connected && !t.autoReconnUsed) {
                     // The connection dropped (idle timeout, network blink):
                     // rebuild it once, silently, instead of showing an error.
                     t.autoReconnUsed = true
+                    Diag.log("auto-reconnecting")
                     setStatus(L.s("reconnecting"))
-                    io.execute {
+                    ioExec {
                         try {
                             t.fs?.close()
                         } catch (ex: Exception) {
@@ -672,9 +722,25 @@ class BrowserActivity : Activity() {
                         t.connected = false
                         connect(t)
                     }
+                } else if (t === tab() && t.remotePath != "/" && !t.rootFallbackUsed) {
+                    // The current folder itself is gone (deleted or
+                    // renamed elsewhere): retrying it only fails again,
+                    // so fall back to the top level and reload there.
+                    Diag.log("root fallback from ${t.remotePath}")
+                    t.rootFallbackUsed = true
+                    t.remotePath = "/"
+                    t.remoteSel.clear()
+                    if (t.remoteTreeMode) {
+                        t.remoteRoot = TNode("/", "/", true, 0)
+                        t.remoteTreeSelPath = "/"
+                    }
+                    setStatus(L.s("folder_gone_home"))
+                    refreshRemote()
                 } else if (t === tab()) {
                     setStatus("${L.s("list_error_remote")}: ${e.message}")
                 }
+            } finally {
+                t.listInFlight = false
             }
         }
     }
@@ -682,8 +748,10 @@ class BrowserActivity : Activity() {
     private fun refreshLocal() {
         val t = tab()
         val files = t.localPath.listFiles()?.toList() ?: emptyList()
-        t.localFiles = files.sortedWith(
+        val sorted = files.sortedWith(
             compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
+        t.localFiles = if (ThemeStore.showHidden(this)) sorted
+            else sorted.filter { !it.name.startsWith(".") }
         updateAddrBars()
         (localList.adapter as BaseAdapter).notifyDataSetChanged()
         if (t.localTreeMode) {
@@ -860,7 +928,7 @@ class BrowserActivity : Activity() {
     private fun openWithRemotePath(t: TabState, path: String, name: String) {
         val f = t.fs ?: return
         setStatus(L.s("open_with_preparing"))
-        io.execute {
+        ioExec {
             try {
                 val dir = File(cacheDir, "shared").apply { mkdirs() }
                 val tmp = File(dir, name)
@@ -914,7 +982,7 @@ class BrowserActivity : Activity() {
         val entries = t.remoteEntries
         t.remoteSel.clear()
         (remoteList.adapter as BaseAdapter).notifyDataSetChanged()
-        io.execute {
+        ioExec {
             try {
                 for (name in names) {
                     val e = entries.firstOrNull { it.name == name } ?: continue
@@ -955,7 +1023,7 @@ class BrowserActivity : Activity() {
         val dstDir = t.remotePath
         t.localSel.clear()
         (localList.adapter as BaseAdapter).notifyDataSetChanged()
-        io.execute {
+        ioExec {
             try {
                 for (name in names) {
                     uploadOne(f, File(srcDir, name), joinPath(dstDir, name))
@@ -1004,7 +1072,7 @@ class BrowserActivity : Activity() {
                 } else {
                     val f = t.fs ?: return@setPositiveButton
                     val path = joinPath(t.remotePath, name)
-                    io.execute {
+                    ioExec {
                         try {
                             f.mkdir(path)
                             setStatus("${L.s("created")}: $name")
@@ -1041,7 +1109,7 @@ class BrowserActivity : Activity() {
                     refreshLocal()
                 } else {
                     val f = t.fs ?: return@setPositiveButton
-                    io.execute {
+                    ioExec {
                         try {
                             f.rename(
                                 joinPath(t.remotePath, old),
@@ -1079,7 +1147,7 @@ class BrowserActivity : Activity() {
                     val f = t.fs ?: return@setPositiveButton
                     val dir = t.remotePath
                     val entries = t.remoteEntries
-                    io.execute {
+                    ioExec {
                         try {
                             for (name in sel) {
                                 val e = entries.firstOrNull { it.name == name }
@@ -1141,7 +1209,7 @@ class BrowserActivity : Activity() {
     private fun setRemoteTreeMode(on: Boolean) {
         val t = tab()
         t.remoteTreeMode = on
-        remoteTreeBtn.text = if (on) L.s("list") else L.s("tree")
+        updateTreeBtn(remoteTreeBtn, on)
         if (on) {
             if (t.remoteRoot == null) {
                 t.remoteRoot = TNode("/", "/", true, 0)
@@ -1158,7 +1226,7 @@ class BrowserActivity : Activity() {
     private fun setLocalTreeMode(on: Boolean) {
         val t = tab()
         t.localTreeMode = on
-        localTreeBtn.text = if (on) L.s("list") else L.s("tree")
+        updateTreeBtn(localTreeBtn, on)
         if (on) {
             if (t.localRoot == null) {
                 t.localRoot = TNode("/", "/", true, 0)
@@ -1183,7 +1251,9 @@ class BrowserActivity : Activity() {
             node.children.clear()
             val sorted = list.sortedWith(
                 compareByDescending<REntry> { it.isDir }.thenBy { it.name.lowercase() })
+            val showHid = ThemeStore.showHidden(this)
             for (e in sorted) {
+                if (!showHid && e.name.startsWith(".")) continue
                 val cn = TNode(e.name, joinPath(node.path, e.name), e.isDir, node.depth + 1)
                 cn.size = e.size
                 cn.mtime = e.mtime
@@ -1204,7 +1274,9 @@ class BrowserActivity : Activity() {
         node.children.clear()
         val sorted = files.sortedWith(
             compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
+        val showHid = ThemeStore.showHidden(this)
         for (f in sorted) {
+            if (!showHid && f.name.startsWith(".")) continue
             val cn = TNode(f.name, f.absolutePath, f.isDirectory, node.depth + 1)
             cn.size = f.length()
             cn.mtime = f.lastModified()
@@ -1227,7 +1299,7 @@ class BrowserActivity : Activity() {
             toast(L.s("not_connected"))
             return
         }
-        io.execute {
+        ioExec {
             if (loadRemoteChildren(t, node)) {
                 node.expanded = true
                 runOnUiThread {
@@ -1264,8 +1336,8 @@ class BrowserActivity : Activity() {
      *  when it is a symlink. */
     private fun expandRemoteToPath(t: TabState, target: String, select: Boolean) {
         val root = t.remoteRoot ?: return
-        io.execute {
-            if (!loadRemoteChildren(t, root)) return@execute
+        ioExec {
+            if (!loadRemoteChildren(t, root)) return@ioExec
             root.expanded = true
             var node = root
             val comps = target.split('/').filter { it.isNotEmpty() }
@@ -1558,7 +1630,7 @@ class BrowserActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         val all = tabs.toList()
-        io.execute {
+        ioExec {
             for (t in all) {
                 try {
                     t.fs?.close()

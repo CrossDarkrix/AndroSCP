@@ -55,6 +55,16 @@ class EditorActivity : Activity() {
     private var suppress = false
 
     private val io = Executors.newSingleThreadExecutor()
+
+    /** See BrowserActivity.ioExec: never let a task submitted during
+     *  teardown crash the process. */
+    private fun ioExec(task: () -> Unit) {
+        try {
+            io.execute { task() }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            Diag.log("io task dropped: executor shut down")
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var highlightTask: Runnable? = null
 
@@ -268,7 +278,7 @@ class EditorActivity : Activity() {
     // ---- load / save -------------------------------------------------------------
 
     private fun loadDoc(d: Doc) {
-        io.execute {
+        ioExec {
             try {
                 val text: String
                 if (d.mode == "local") {
@@ -306,7 +316,7 @@ class EditorActivity : Activity() {
         val text = editor.text.toString()
         val bytes = text.toByteArray(Charsets.UTF_8)
         d.text = text
-        io.execute {
+        ioExec {
             try {
                 if (d.mode == "local") {
                     File(d.path).writeBytes(bytes)

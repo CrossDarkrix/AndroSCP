@@ -91,6 +91,18 @@ object ThemeStore {
             .edit().putBoolean("thumbs", on).apply()
     }
 
+    /** Dot-prefixed files/folders stay hidden unless turned on:
+     *  hidden system folders (e.g. .Trash) have crashed even WinSCP,
+     *  so they are not listed by default. */
+    fun showHidden(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("hidden", false)
+
+    fun setShowHidden(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("hidden", on).apply()
+    }
+
     fun lang(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("lang", "ja") ?: "ja"

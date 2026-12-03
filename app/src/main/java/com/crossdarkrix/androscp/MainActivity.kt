@@ -32,6 +32,15 @@ class MainActivity : Activity() {
         super.onResume()
         if (::adapter.isInitialized && (Ui.themeVersion != seenThemeVersion || L.version != seenLangVersion)) {
             recreate()
+            return
+        }
+        // Sessions may have been added or edited from the browser's
+        // tab picker while this screen sat in the back stack. Reload
+        // them, so a save from here can never overwrite newer entries
+        // with this screen's stale in-memory copy.
+        if (::sessions.isInitialized && ::adapter.isInitialized) {
+            sessions = SessionStore.load(this)
+            adapter.notifyDataSetChanged()
         }
     }
 
@@ -151,87 +160,27 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val foot = TextView(this).apply {
-            text = "AndroSCP v0.5.2"
+            text = "AndroSCP v0.7.3"
             textSize = 11f
             setTextColor(Ui.TEXT_SUB)
             setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0)
         }
         root.addView(foot)
         setContentView(root)
-    }
 
-    private fun field(label: String, initial: String, hint: String = ""): Pair<LinearLayout, EditText> {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(TextView(this).apply { text = label })
-        val et = EditText(this).apply {
-            setText(initial)
-            this.hint = hint
-            setSingleLine(true)
+        // If the previous run died while foregrounded (OOM kill or a
+        // crash), offer the diagnostic log full-screen once.
+        if (Diag.prevAbnormal && !Diag.abnormalShown) {
+            Diag.abnormalShown = true
+            Diag.log("showing diagnostics after abnormal exit")
+            startActivity(Intent(this, DiagActivity::class.java)
+                .putExtra("auto", true))
         }
-        wrap.addView(et)
-        return wrap to et
     }
 
     private fun editSession(index: Int) {
-        val s = if (index >= 0) sessions[index].copy() else Session()
-        val scroll = ScrollView(this)
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 16)
+        SessionEditor.show(this, sessions, index) {
+            adapter.notifyDataSetChanged()
         }
-        scroll.addView(form)
-
-        val (wName, etName) = field(L.s("f_name"), s.name, L.s("name_hint"))
-        val (wHost, etHost) = field(L.s("f_host"), s.host, L.s("host_hint"))
-        val (wPort, etPort) = field(L.s("f_port"), s.port.toString())
-        val (wUser, etUser) = field(L.s("f_user"), s.user)
-        val (wPass, etPass) = field(L.s("f_pass"), s.pass)
-        val (wBase, etBase) = field(L.s("f_base"), s.basePath, "/")
-
-        val protoLabel = TextView(this).apply { text = L.s("f_proto") }
-        val spinner = Spinner(this)
-        spinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
-            Proto.values().map { it.label })
-        spinner.setSelection(s.proto.ordinal)
-        spinner.setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                if (etPort.text.toString().toIntOrNull() == s.port || etPort.text.isEmpty()) {
-                    etPort.setText(Proto.values()[pos].defaultPort.toString())
-                }
-            }
-            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
-        })
-
-        form.addView(wName)
-        form.addView(protoLabel)
-        form.addView(spinner)
-        form.addView(wHost)
-        form.addView(wPort)
-        form.addView(wUser)
-        form.addView(wPass)
-        form.addView(wBase)
-
-        AlertDialog.Builder(this)
-            .setTitle(if (index >= 0) L.s("edit_session_title") else L.s("add_session_title"))
-            .setView(scroll)
-            .setPositiveButton(L.s("save")) { _, _ ->
-                s.name = etName.text.toString().ifBlank { etHost.text.toString() }
-                s.proto = Proto.values()[spinner.selectedItemPosition]
-                s.host = etHost.text.toString().trim()
-                s.port = etPort.text.toString().toIntOrNull() ?: s.proto.defaultPort
-                s.user = etUser.text.toString()
-                s.pass = etPass.text.toString()
-                s.basePath = etBase.text.toString().ifBlank { "/" }
-                if (s.host.isEmpty()) {
-                    Toast.makeText(this, L.s("host_required"), Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                if (index >= 0) sessions[index] = s else sessions.add(s)
-                SessionStore.save(this, sessions)
-                adapter.notifyDataSetChanged()
-            }
-            .setNegativeButton(L.s("cancel"), null)
-            .show()
     }
 }

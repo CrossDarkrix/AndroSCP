@@ -2,6 +2,7 @@ package com.crossdarkrix.androscp
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -21,26 +22,66 @@ object FileIcon {
     private val cache = HashMap<String, Bitmap>()
 
     private val CODE_EXT = setOf(
-        "py", "js", "ts", "sh", "bash", "zsh", "kt", "kts", "java", "c", "h",
-        "cpp", "cc", "cxx", "hpp", "go", "rs", "rb", "pl", "php", "swift")
+        "kt", "kts", "java", "c", "h", "cpp", "cc", "cxx", "hpp", "go", "rs",
+        "swift")
+    private val SCRIPT_EXT = setOf(
+        "py", "js", "ts", "sh", "bash", "zsh", "rb", "pl", "php",
+        "json", "jsonc", "json5")
     private val MARKUP_EXT = setOf("html", "htm", "xml", "xhtml")
     private val IMAGE_EXT = setOf(
         "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "svg")
     private val VIDEO_EXT = setOf("mp4", "mkv", "avi", "mov", "webm")
     private val AUDIO_EXT = setOf("mp3", "wav", "flac", "ogg", "m4a", "aac")
     private val ARCHIVE_EXT = setOf("zip", "tar", "gz", "7z", "rar", "xz", "bz2")
+    private val TEXT_EXT = setOf("txt", "log", "text", "csv", "tsv")
+
+    /** Extensions with a dedicated drawn icon; anything else (or no
+     *  extension at all) falls back to the user's unknown-file artwork. */
+    private val KNOWN_EXT = CODE_EXT + SCRIPT_EXT + MARKUP_EXT + IMAGE_EXT +
+        VIDEO_EXT + AUDIO_EXT + ARCHIVE_EXT + TEXT_EXT +
+        setOf("md", "markdown", "pdf", "apk")
 
     fun get(ctx: Context, name: String, isDir: Boolean): Bitmap {
         val ext = name.substringAfterLast('.', "").lowercase()
         val key = when {
             isDir -> "folder"
-            ext in CODE_EXT -> "code"
-            ext in MARKUP_EXT -> "markup"
-            ext == "md" || ext == "markdown" -> "md:MD"
-            ext.isEmpty() -> "plain"
+            ext in IMAGE_EXT -> "userimg"
+            ext in VIDEO_EXT -> "uservideo"
+            ext in AUDIO_EXT -> "useraudio"
+            ext in ARCHIVE_EXT -> "userarchive"
+            ext == "pdf" -> "userpdf"
+            ext == "apk" -> "userapk"
+            ext in TEXT_EXT -> "usertext"
+            ext in SCRIPT_EXT -> "userscript"
+            ext in CODE_EXT -> "usercode"
+            ext in MARKUP_EXT -> "usercode"
+            ext == "md" || ext == "markdown" -> "usermd"
+            ext !in KNOWN_EXT -> "userfile"
             else -> "ext:$ext"
         }
-        return cache.getOrPut(key) { draw(key, ext) }
+        return cache.getOrPut(key) {
+            // All file-type artwork is the user's own; the drawn icons
+            // below survive only as a decode-failure fallback.
+            val res = when (key) {
+                "userimg" -> R.drawable.user_image_icon
+                "uservideo" -> R.drawable.user_video_icon
+                "useraudio" -> R.drawable.user_audio_icon
+                "userarchive" -> R.drawable.user_archive_icon
+                "userpdf" -> R.drawable.user_pdf_icon
+                "userapk" -> R.drawable.user_apk_icon
+                "usertext" -> R.drawable.user_text_icon
+                "userscript" -> R.drawable.user_script_icon
+                "usercode" -> R.drawable.user_code_icon
+                "usermd" -> R.drawable.user_md_icon
+                "userfile" -> R.drawable.user_unknown_icon
+                else -> 0
+            }
+            if (res != 0) {
+                BitmapFactory.decodeResource(ctx.resources, res) ?: draw(key, ext)
+            } else {
+                draw(key, ext)
+            }
+        }
     }
 
     private fun draw(key: String, ext: String): Bitmap {

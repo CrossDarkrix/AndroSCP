@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.TextView
 
 /**
@@ -89,7 +90,7 @@ object Ui {
     }
 
     /** The one button style used across the whole app. */
-    fun toolButton(ctx: Context, label: String, fn: () -> Unit): Button =
+    fun toolButton(ctx: Context, label: String, tip: String? = null, fn: () -> Unit): Button =
         Button(ctx).apply {
             text = label
             textSize = 12f
@@ -100,6 +101,26 @@ object Ui {
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(ctx, 4), dp(ctx, 10), dp(ctx, 4), dp(ctx, 10))
+            if (tip != null) {
+                tooltipText = tip
+                contentDescription = tip
+            }
+            val th = current
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(ctx, th.radiusBtn).toFloat()
+                setColor(th.surfaceBtn)
+            }
+            setOnClickListener { fn() }
+        }
+
+    /** Icon-only button in the same style; the hint shows on long-press. */
+    fun iconButton(ctx: Context, icon: String, tip: String, fn: () -> Unit): ImageButton =
+        ImageButton(ctx).apply {
+            setImageBitmap(Icons.get(ctx, icon, current.text))
+            tooltipText = tip
+            contentDescription = tip
+            setPadding(dp(ctx, 9), dp(ctx, 7), dp(ctx, 9), dp(ctx, 7))
             val th = current
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE

@@ -15,10 +15,13 @@ A dual-pane, tabbed file transfer app for FTP / FTPS / SFTP / WebDAV.
 - 複数選択で一括ダウンロード / アップロード、フォルダの再帰転送
 - 長押しメニュー：開く / 編集 / 別のアプリで開く / 名前変更 / 削除 / 詳細
 - コードエディタ内蔵（シンタックスハイライト、Markdown / HTML プレビュー、ドキュメントタブ）
-- SSH ターミナル（SFTP 接続時、コマンド履歴つき）
+- SSH ターミナル（SFTP 接続時、Termux 風の追加キー列・コマンド履歴つき）
+- ファイル種別アイコン（画像 / 動画 / 音楽 / 圧縮 / PDF / APK / テキスト / コード等、手描きアイコン）
+- 隠しファイル（ドットで始まる名前）は既定で非表示（設定で表示可）
 - テーマ5種：フラット / すりガラス風 / マテリアル / Windows 風 / Mac 風
 - 日本語 / English の表示切替
-- 接続が切れた時は自動で再接続
+- 接続が切れた時は自動で再接続、開いていたフォルダが消えていたら一番上に戻って再読み込み
+- 診断ログ（異常終了の次回起動で全画面表示、コピーして共有可能）
 
 - Dual-pane browser with connection tabs (open several sessions at once)
 - Back / forward history and a full-path address bar (tap to type a path)
@@ -27,10 +30,13 @@ A dual-pane, tabbed file transfer app for FTP / FTPS / SFTP / WebDAV.
 - Multi-select batch download / upload, recursive folder transfers
 - Long-press menu: Open / Edit / Open with… / Rename / Delete / Details
 - Built-in code editor (syntax highlighting, Markdown / HTML preview, document tabs)
-- SSH terminal for SFTP sessions, with command history
+- SSH terminal for SFTP sessions, Termux-style extra keys and command history
+- Hand-drawn file-type icons (image / video / audio / archive / PDF / APK / text / code and more)
+- Hidden files (dot-prefixed names) are not listed by default (can be shown in settings)
 - Five themes: Flat / Frosted Glass / Material / Windows / Mac
 - Japanese / English UI
-- Automatic reconnect when a connection drops
+- Automatic reconnect when a connection drops; if the open folder was deleted, falls back to the top level and reloads
+- Diagnostics log (shown full-screen after an abnormal exit, copyable for sharing)
 
 ## 動作環境 / Requirements
 
